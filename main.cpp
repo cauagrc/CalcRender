@@ -1429,6 +1429,171 @@ void desenharEstudo() {
 }
 
 // ============================================================
+// GRADE E EIXOS
+// Mostram a posição dos objetos no espaço.
+// ============================================================
+
+// Desenha a grade no plano XY, na altura Z = 0.
+void desenharGrade() {
+  const int limite = 600;
+  const int espacamento = 50;
+
+  // Guarda os ajustes de desenho usados pela cena.
+  glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT
+               | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+  glEnable(GL_DEPTH_TEST);
+  glDepthMask(GL_TRUE);
+  glDepthFunc(GL_LEQUAL);
+
+  glDisable(GL_LIGHTING);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+  glLineWidth(1.0f);
+  glBegin(GL_LINES);
+
+  for (int posicao = -limite; posicao <= limite; posicao += espacamento) {
+    // Destaca uma linha a cada 100 unidades.
+    float alpha = posicao % 100 == 0 ? 0.60f : 0.35f;
+    glColor4f(0.38f, 0.42f, 0.48f, alpha);
+
+    // Linha paralela ao eixo X.
+    vertice(vec3(-limite, posicao, 0.0f));
+    vertice(vec3(limite, posicao, 0.0f));
+
+    // Linha paralela ao eixo Y.
+    vertice(vec3(posicao, -limite, 0.0f));
+    vertice(vec3(posicao, limite, 0.0f));
+  }
+
+  glEnd();
+
+  // Restaura os ajustes anteriores.
+  glPopAttrib();
+}
+
+// Mantém as letras dos eixos viradas para a câmera.
+void desenharLetraEixo(char letra, vec3 posicao) {
+  mat4 view = camera.view();
+
+  vec3 direita =
+    vec3(view[0][0], view[1][0], view[2][0]) * 20.0f;
+
+  vec3 cima =
+    vec3(view[0][1], view[1][1], view[2][1]) * 20.0f;
+
+  glBegin(GL_LINES);
+
+  if (letra == 'X') {
+    vertice(posicao - direita - cima);
+    vertice(posicao + direita + cima);
+
+    vertice(posicao - direita + cima);
+    vertice(posicao + direita - cima);
+
+  } else if (letra == 'Y') {
+    vertice(posicao - direita + cima);
+    vertice(posicao);
+
+    vertice(posicao + direita + cima);
+    vertice(posicao);
+
+    vertice(posicao);
+    vertice(posicao - cima);
+
+  } else if (letra == 'Z') {
+    vertice(posicao - direita + cima);
+    vertice(posicao + direita + cima);
+
+    vertice(posicao + direita + cima);
+    vertice(posicao - direita - cima);
+
+    vertice(posicao - direita - cima);
+    vertice(posicao + direita - cima);
+  }
+
+  glEnd();
+}
+
+// Desenha os três eixos, com setas e letras nas pontas positivas.
+void desenharEixos() {
+  const float tamanho = 600.0f;
+  const float ponta = 20.0f;
+
+  // Guarda os ajustes de desenho usados pela cena.
+  glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT
+               | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+  glEnable(GL_DEPTH_TEST);
+  glDepthMask(GL_TRUE);
+  glDepthFunc(GL_LEQUAL);
+
+  glDisable(GL_LIGHTING);
+  glDisable(GL_BLEND);
+
+  glLineWidth(2.0f);
+  glBegin(GL_LINES);
+
+  // Eixo X: vermelho.
+  glColor3f(1.0f, 0.25f, 0.25f);
+
+  vertice(vec3(-tamanho, 0.0f, 0.0f));
+  vertice(vec3(tamanho, 0.0f, 0.0f));
+
+  // Seta do eixo X.
+  vertice(vec3(tamanho, 0.0f, 0.0f));
+  vertice(vec3(tamanho - ponta, ponta, 0.0f));
+
+  vertice(vec3(tamanho, 0.0f, 0.0f));
+  vertice(vec3(tamanho - ponta, -ponta, 0.0f));
+
+  // Eixo Y: verde.
+  glColor3f(0.25f, 0.90f, 0.45f);
+
+  vertice(vec3(0.0f, -tamanho, 0.0f));
+  vertice(vec3(0.0f, tamanho, 0.0f));
+
+  // Seta do eixo Y.
+  vertice(vec3(0.0f, tamanho, 0.0f));
+  vertice(vec3(ponta, tamanho - ponta, 0.0f));
+
+  vertice(vec3(0.0f, tamanho, 0.0f));
+  vertice(vec3(-ponta, tamanho - ponta, 0.0f));
+
+  // Eixo Z: azul.
+  glColor3f(0.30f, 0.65f, 1.0f);
+
+  vertice(vec3(0.0f, 0.0f, -tamanho));
+  vertice(vec3(0.0f, 0.0f, tamanho));
+
+  // Seta do eixo Z.
+  vertice(vec3(0.0f, 0.0f, tamanho));
+  vertice(vec3(ponta, 0.0f, tamanho - ponta));
+
+  vertice(vec3(0.0f, 0.0f, tamanho));
+  vertice(vec3(-ponta, 0.0f, tamanho - ponta));
+
+  glEnd();
+
+  // Mantém as letras visíveis sobre a cena.
+  glDisable(GL_DEPTH_TEST);
+  glDepthMask(GL_FALSE);
+
+  glColor3f(1.0f, 0.25f, 0.25f);
+  desenharLetraEixo('X', vec3(tamanho + 45.0f, 0.0f, 0.0f));
+
+  glColor3f(0.25f, 0.90f, 0.45f);
+  desenharLetraEixo('Y', vec3(0.0f, tamanho + 45.0f, 0.0f));
+
+  glColor3f(0.30f, 0.65f, 1.0f);
+  desenharLetraEixo('Z', vec3(0.0f, 0.0f, tamanho + 45.0f));
+
+  // Restaura os ajustes anteriores.
+  glPopAttrib();
+}
+
+// ============================================================
 // MAIN
 // Executa o programa.
 // ============================================================
@@ -1451,11 +1616,17 @@ int main() {
     // moverPonto(engine.dt);
 
     // Desenha a superfície selecionada.
-    if (cena == Cena::Esfera) {
+    if (cena == Cena::Gaussiana) {
       sphere.draw(lightPos, usarLambert);
     } else {
       desenharGaussiana();
     }
+
+    // Comente esta linha para esconder a grade.
+    desenharGrade();
+
+    // Comente esta linha para esconder os eixos e suas letras.
+    desenharEixos();
 
     // Desenha e movimenta os raios.
     for (auto &raio : raios) {
