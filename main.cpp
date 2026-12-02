@@ -15,8 +15,13 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include <imgui.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl2.h>
+
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <glm/trigonometric.hpp>
 #include <iostream>
@@ -42,6 +47,14 @@ const vec3 COR_BASE(1.0f, 0.12f, 0.08f);
 bool sliderPress(double mx, double my);
 bool sliderDrag(double mx);
 void sliderRelease();
+
+bool iniciarInterface(GLFWwindow *window);
+void desenharPainel();
+
+// Indica se o mouse está sendo usado pelo painel.
+bool interfaceUsaMouse() {
+  return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
+}
 
 struct Slider {
   float x, y, w, h;
@@ -203,10 +216,18 @@ double lastX = 0, lastY = 0;
 void mouseButtonCallback(GLFWwindow *w, int button, int action, int) {
   if (button == GLFW_MOUSE_BUTTON_LEFT) {
     glfwGetCursorPos(w, &lastX, &lastY);
+    if (interfaceUsaMouse()) {
+      sliderRelease();
+      dragging = false;
+      arrastandoSlider = false;
+      return;
+    }
+
     if (action == GLFW_PRESS) {
       // Cada clique começa com uma captura nova do mouse.
       sliderRelease();
-      arrastandoSlider = sliderPress(lastX, lastY);
+      // arrastandoSlider = sliderPress(lastX, lastY);
+      arrastandoSlider = false;
       dragging = !arrastandoSlider;   // se clicou no slider, não orbita
 
       if (dragging) {
@@ -233,6 +254,8 @@ void cursorCallback(GLFWwindow *w, double x, double y) {
     return;
   }
 
+  if (interfaceUsaMouse() && !dragging) return;
+
   if (arrastandoSlider && sliderDrag(x)) {
     // o slider cuidou do movimento
   } else if (dragging) {
@@ -241,6 +264,8 @@ void cursorCallback(GLFWwindow *w, double x, double y) {
 }
 
 void scrollCallback(GLFWwindow *, double, double yoff) {
+  if (interfaceUsaMouse()) return;
+
   camera.dist *= (yoff > 0) ? 0.92f : 1.08f;
   camera.dist = glm::clamp(camera.dist, 300.0f, 6000.0f);
 }
@@ -319,6 +344,14 @@ struct Engine {
 
     // Guarda o tempo inicial.
     lastTime = glfwGetTime();
+
+    // Prepara os botões e campos do painel.
+    if (!iniciarInterface(window)) {
+      cerr << "Erro ao inicializar o painel.\n";
+      glfwDestroyWindow(window);
+      glfwTerminate();
+      exit(EXIT_FAILURE);
+    }
   }
 
   // Prepara a tela antes de desenhar cada quadro.
@@ -694,6 +727,7 @@ float pontoB = 0.35f;
 bool mostrarNormal = true;
 bool mostrarPlano = true;
 bool mostrarRaios = true;
+bool mostrarCartesiano = true;
 
 bool usarLambert = true;
 bool pausado = false;
@@ -1025,14 +1059,14 @@ void sliderRelease() {
   for (auto &s : sliders) s.active = false;
 }
 
-// Troca a superfície e recria os raios.
+// Troca a superfície e ajusta o ponto selecionado.
 void selecionarCena(Cena nova) {
   cena = nova;
 
   pontoA = cena == Cena::Esfera ? -2.8f : -0.35f;
   pontoB = cena == Cena::Esfera ? 0.35f : -0.20f;
 
-  criarRaios();
+  // criarRaios();
 }
 
 // Processa as teclas pressionadas.
@@ -1594,6 +1628,215 @@ void desenharEixos() {
 }
 
 // ============================================================
+// PAINEL DE CONTROLES
+// Ajusta a superfície, a luz e o que aparece na cena.
+// ============================================================
+
+bool iniciarInterface(GLFWwindow *window) {
+  IMGUI_CHECKVERSION();
+  ImGui::CreateContext();
+  ImGui::GetIO().IniFilename = nullptr;
+  ImGui::GetIO().LogFilename = nullptr;
+  ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  ImGui::StyleColorsDark();
+
+  // Usa uma fonte do sistema quando ela está disponível.
+  const char *fontes[] = {
+    "C:/Windows/Fonts/segoeui.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf"
+  };
+  for (const char *caminho : fontes) {
+    FILE *arquivo = std::fopen(caminho, "rb");
+    if (!arquivo) continue;
+    std::fclose(arquivo);
+    if (ImGui::GetIO().Fonts->AddFontFromFileTTF(caminho, 14.0f)) break;
+  }
+
+  ImGuiStyle &style = ImGui::GetStyle();
+  style.WindowPadding = ImVec2(10.0f, 10.0f);
+  style.ItemSpacing = ImVec2(4.0f, 4.0f);
+  style.FramePadding = ImVec2(5.0f, 3.0f);
+  style.WindowRounding = 8.0f;
+  style.FrameRounding = 4.0f;
+  style.GrabRounding = 6.0f;
+  style.GrabMinSize = 10.0f;
+  style.Colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.075f, 0.09f, 0.96f);
+  style.Colors[ImGuiCol_Border] = ImVec4(0.40f, 0.42f, 0.46f, 1.0f);
+  style.Colors[ImGuiCol_FrameBg] = ImVec4(0.17f, 0.18f, 0.20f, 1.0f);
+  style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.25f, 0.26f, 0.28f, 1.0f);
+  style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.30f, 0.27f, 0.20f, 1.0f);
+  style.Colors[ImGuiCol_Button] = ImVec4(0.20f, 0.21f, 0.23f, 1.0f);
+  style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.38f, 0.30f, 0.15f, 1.0f);
+  style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.60f, 0.43f, 0.12f, 1.0f);
+  style.Colors[ImGuiCol_SliderGrab] = ImVec4(1.0f, 0.73f, 0.23f, 1.0f);
+  style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.83f, 0.40f, 1.0f);
+  style.Colors[ImGuiCol_CheckMark] = ImVec4(1.0f, 0.73f, 0.23f, 1.0f);
+
+  // O painel recebe os eventos e encaminha os demais à câmera.
+  if (!ImGui_ImplGlfw_InitForOpenGL(window, true)) {
+    ImGui::DestroyContext();
+    return false;
+  }
+
+  if (!ImGui_ImplOpenGL2_Init()) {
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    return false;
+  }
+
+  return true;
+}
+
+// Mostra números com vírgula nos campos e nos limites.
+void formatarNumero(char *texto, size_t tamanho, float valor, const char *formato) {
+  std::snprintf(texto, tamanho, formato, valor);
+  for (size_t i = 0; texto[i] != '\0'; i++) {
+    if (texto[i] == '.') texto[i] = ',';
+  }
+}
+
+// Aceita números, sinal e separador decimal.
+int filtrarNumero(ImGuiInputTextCallbackData *dados) {
+  if (dados->EventChar == ',') dados->EventChar = '.';
+  unsigned int c = dados->EventChar;
+  return (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+' ? 0 : 1;
+}
+
+// Cada ajuste tem nome, explicação, botões, slider e campo numérico.
+void desenharControleLuz(int indice, const char *titulo, const char *descricao,
+                        float passo, const char *formato) {
+  struct Entrada {
+    char texto[32] = {};
+    bool editando = false;
+  };
+  static Entrada entradas[3];
+  Entrada &entrada = entradas[indice];
+  Slider &s = sliders[indice];
+  bool alterou = false;
+  ImGui::PushID(indice);
+  ImGui::TextUnformatted(titulo);
+  ImGui::SameLine();
+  ImGui::TextDisabled("(?)");
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", descricao);
+
+  float botao = 20.0f;
+  float campo = 62.0f;
+  float espaco = ImGui::GetStyle().ItemSpacing.x;
+  float trilho = ImGui::GetContentRegionAvail().x - 2 * botao - campo - 3 * espaco;
+
+  if (ImGui::Button("-", ImVec2(botao, ImGui::GetFrameHeight()))) {
+    *s.value = std::clamp(*s.value - passo, s.minV, s.maxV);
+    alterou = true;
+  }
+
+  ImGui::SameLine();
+  float inicioTrilho = ImGui::GetCursorPosX();
+  ImGui::SetNextItemWidth(trilho);
+  if (ImGui::SliderFloat("##Trilho", s.value, s.minV, s.maxV, "",
+                        ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
+    alterou = true;
+  }
+
+  ImGui::SameLine();
+  if (ImGui::Button("+", ImVec2(botao, ImGui::GetFrameHeight()))) {
+    *s.value = std::clamp(*s.value + passo, s.minV, s.maxV);
+    alterou = true;
+  }
+
+  // Preserva o texto enquanto o usuário digita.
+  if (!entrada.editando || alterou) {
+    formatarNumero(entrada.texto, sizeof(entrada.texto), *s.value, formato);
+  }
+
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(campo);
+  bool confirmou = ImGui::InputText("##Valor", entrada.texto, sizeof(entrada.texto),
+    ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue
+      | ImGuiInputTextFlags_CallbackCharFilter, filtrarNumero);
+  bool terminou = ImGui::IsItemDeactivatedAfterEdit();
+  entrada.editando = ImGui::IsItemActive();
+
+  // Aplica ao pressionar Enter ou sair do campo.
+  if ((confirmou || terminou) && !alterou) {
+    char numero[32];
+    std::snprintf(numero, sizeof(numero), "%s", entrada.texto);
+    for (size_t i = 0; numero[i] != '\0'; i++) {
+      if (numero[i] == ',') numero[i] = '.';
+    }
+    char *fim = nullptr;
+    float valor = std::strtof(numero, &fim);
+
+    if (fim != numero && *fim == '\0' && std::isfinite(valor)) {
+      *s.value = std::clamp(valor, s.minV, s.maxV);
+      alterou = true;
+    }
+  }
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Digite o valor e pressione Enter.\nValores fora dos limites são ajustados.");
+  }
+
+  char minimo[32], maximo[32];
+  formatarNumero(minimo, sizeof(minimo), s.minV, formato);
+  formatarNumero(maximo, sizeof(maximo), s.maxV, formato);
+  ImGui::SetCursorPosX(inicioTrilho);
+  ImGui::TextDisabled("%s", minimo);
+  ImGui::SameLine(inicioTrilho + trilho - ImGui::CalcTextSize(maximo).x);
+  ImGui::TextDisabled("%s", maximo);
+
+  if (alterou) atualizarLuz();
+  ImGui::PopID();
+}
+
+// Marca a superfície escolhida com a cor amarela.
+void botaoSuperficie(const char *nome, Cena opcao, float largura) {
+  bool selecionada = cena == opcao;
+  ImGui::PushStyleColor(ImGuiCol_Button, selecionada
+    ? ImVec4(0.95f, 0.67f, 0.18f, 1.0f) : ImVec4(0.20f, 0.21f, 0.23f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Text, selecionada
+    ? ImVec4(0.06f, 0.06f, 0.06f, 1.0f) : ImVec4(0.95f, 0.95f, 0.95f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, selecionada
+    ? ImVec4(1.0f, 0.77f, 0.30f, 1.0f) : ImVec4(0.38f, 0.30f, 0.15f, 1.0f));
+  if (ImGui::Button(nome, ImVec2(largura, 23.0f)) && !selecionada) {
+    selecionarCena(opcao);
+  }
+  ImGui::PopStyleColor(3);
+}
+
+void desenharPainel() {
+  // A largura é fixa e a altura acompanha o conteúdo.
+  ImGui::SetNextWindowPos(ImVec2(12.0f, 12.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(240.0f, 0.0f), ImGuiCond_Always);
+  ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
+    | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+    | ImGuiWindowFlags_AlwaysAutoResize;
+
+  if (ImGui::Begin("Controles do CalcRender", nullptr, flags)) {
+    ImGui::TextUnformatted("Superfície");
+    float largura = (ImGui::GetContentRegionAvail().x
+      - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    botaoSuperficie("Esfera", Cena::Esfera, largura);
+    ImGui::SameLine();
+    botaoSuperficie("Gaussiana", Cena::Gaussiana, largura);
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("Posição da luz");
+    desenharControleLuz(0, "Azimute (rad)", "Gira a luz ao redor do objeto.", 0.05f, "%.2f");
+    desenharControleLuz(1, "Elevação (rad)", "Move a luz para cima ou para baixo.", 0.05f, "%.2f");
+    desenharControleLuz(2, "Distância", "Aproxima ou afasta a fonte de luz.", 25.0f, "%.0f");
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("Visualização");
+    ImGui::Checkbox("Plano cartesiano", &mostrarCartesiano);
+    ImGui::Checkbox("Feixe de luz", &mostrarRaios);
+    ImGui::TextDisabled("Arraste ou digite um valor.");
+  }
+
+  ImGui::End();
+}
+
+// ============================================================
 // MAIN
 // Executa o programa.
 // ============================================================
@@ -1612,21 +1855,29 @@ int main() {
       continue;
     }
 
+    // Lê os controles antes de desenhar a cena.
+    ImGui_ImplOpenGL2_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+    desenharPainel();
+
     // Atualiza o ponto selecionado.
     // moverPonto(engine.dt);
 
     // Desenha a superfície selecionada.
-    if (cena == Cena::Gaussiana) {
+    if (cena == Cena::Esfera) {
       sphere.draw(lightPos, usarLambert);
     } else {
       desenharGaussiana();
     }
 
-    // Comente esta linha para esconder a grade.
-    desenharGrade();
+    if (mostrarCartesiano) {
+      // Comente esta linha para esconder a grade.
+      desenharGrade();
 
-    // Comente esta linha para esconder os eixos e suas letras.
-    desenharEixos();
+      // Comente esta linha para esconder os eixos e suas letras.
+      desenharEixos();
+    }
 
     // Desenha e movimenta os raios.
     for (auto &raio : raios) {
@@ -1642,12 +1893,19 @@ int main() {
     // Desenha o plano tangente e a normal.
     // desenharEstudo();
 
-    //desenharFeixe();
+    desenharFeixe();
     desenharLuz();
 
+    // Desenho antigo dos sliders, mantido para comparação.
+    /*
     int ww, wh;
     glfwGetWindowSize(engine.window, &ww, &wh);
     for (auto &s : sliders) s.draw(ww, wh);
+    */
+
+    // Mostra o painel por cima da cena.
+    ImGui::Render();
+    ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
 
     // Apresenta o quadro desenhado na janela.
     glfwSwapBuffers(engine.window);
@@ -1657,6 +1915,10 @@ int main() {
   }
 
   // Liberta os recursos utilizados pela aplicação.
+  ImGui_ImplOpenGL2_Shutdown();
+  ImGui_ImplGlfw_Shutdown();
+  ImGui::DestroyContext();
+
   glfwDestroyWindow(engine.window);
   glfwTerminate();
 
