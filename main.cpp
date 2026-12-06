@@ -728,6 +728,7 @@ bool mostrarNormal = true;
 bool mostrarPlano = true;
 bool mostrarRaios = true;
 bool mostrarCartesiano = true;
+bool mostrarCalculo = true;
 
 bool usarLambert = true;
 bool pausado = false;
@@ -779,6 +780,141 @@ PontoEstudo pontoEstudo() {
   return {vec3(x, y, funcao(x, y)), normalFuncao(x, y),
           normalize(vec3(1.0f, 0.0f, derivadaX(x, y))),
           normalize(vec3(0.0f, 1.0f, derivadaY(x, y)))};
+}
+
+// calculos do ponto de estudo
+string num(float v, const char *fmt = "%.2f"){
+  char b[32];
+  std::snprintf(b, sizeof(b), fmt, v);
+  for (char *c = b; *c; c++) if (*c == '.') *c = ',';
+  return b;
+}
+
+string vet(vec3 v, const char *fmt = "%.2f"){
+  return "(" + num(v.x, fmt) + "; " + num(v.y, fmt) + "; " + num(v.z, fmt) + ")";
+}
+
+// Título de uma conta, a explicação curta e o resultado.
+void linhaCalculo(const char *titulo, const char *explicacao, const string &valor) {
+  ImGui::TextColored(ImVec4(1.0f, 0.73f, 0.23f, 1.0f), "%s", titulo);
+  ImGui::TextDisabled("%s", explicacao);
+  ImGui::Text("= %s", valor.c_str());
+  ImGui::Spacing();
+}
+
+// Mostra, ao lado do ponto selecionado, todas as contas feitas nele.
+void desenharCalculos() {
+  if (!mostrarCalculo) return;
+
+  PontoEstudo q = pontoEstudo();
+  vec3 p = q.p, n = q.n;
+
+  // --- Onde o ponto aparece na tela (mesma projeção de Engine::run) ---
+  /*
+  int ww, wh, fbw, fbh;
+  glfwGetWindowSize(engine.window, &ww, &wh);
+  glfwGetFramebufferSize(engine.window, &fbw, &fbh);
+  if (ww <= 0 || wh <= 0 || fbh <= 0) return;
+
+  mat4 proj = perspective(radians(50.0f), float(fbw) / fbh, 5.0f, 10000.0f);
+  vec4 clip = proj * camera.view() * vec4(p, 1.0f);
+  if (clip.w <= 0.0f) return;                     // ponto atrás da câmera
+
+  float sx = (clip.x / clip.w * 0.5f + 0.5f) * ww;
+  float sy = (1.0f - (clip.y / clip.w * 0.5f + 0.5f)) * wh;
+
+  const float larguraPainel = 340.0f;
+  float px = std::min(sx + 24.0f, ww - larguraPainel - 8.0f);
+  float py = glm::clamp(sy, 200.0f, wh - 200.0f);
+  */ 
+  int ww, wh;
+  glfwGetWindowSize(engine.window, &ww, &wh);
+  if (ww <= 0 || wh <= 0) return;
+
+  const float larguraPainel = 340.0f;
+
+  // --- Contas ---
+  vec3 ateLuz = lightPos - p;
+  float d = length(ateLuz);
+  vec3 L = d > 0.0001f ? ateLuz / d : vec3(0.0f);
+
+  float nl = dot(n, L);
+  float lam = lambert(n, L);
+  float angulo = degrees(acos(glm::clamp(nl, -1.0f, 1.0f)));
+
+  float atenuacao = atenuacaoLuz(d);
+  float intensidade = INTENSIDADE_LUZ * atenuacao;
+
+  vec3 ambiente = COR_BASE * COR_LUZ * LUZ_AMBIENTE;
+  vec3 difusa = COR_BASE * COR_LUZ * (intensidade * DIFUSA_MATERIAL * lam);
+
+  vec3 V = camera.position() - p;
+  float dv = length(V);
+  V = dv > 0.0001f ? V / dv : vec3(0.0f);
+
+  vec3 H = L + V;
+  float th = length(H);
+  H = th > 0.0001f ? H / th : vec3(0.0f);
+
+  float nh = std::max(0.0f, dot(n, H));
+  float esp = nl > 0.0f ? pow(nh, BRILHO_MATERIAL) : 0.0f;
+  float brilho = intensidade * ESPECULAR_MATERIAL * esp;
+
+  vec3 cor = glm::clamp(ambiente + difusa + vec3(brilho), vec3(0.0f), vec3(1.0f));
+
+  // --- Janela no mesmo estilo do painel de controles ---
+  //ImGui::SetNextWindowPos(ImVec2(px, py), ImGuiCond_Always, ImVec2(0.0f, 0.5f));
+  ImGui::SetNextWindowPos(ImVec2(ww - 12.0f, 12.0f), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+  ImGui::SetNextWindowSize(ImVec2(larguraPainel, 0.0f), ImGuiCond_Always);
+  ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
+    | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+    | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs;
+
+  if (ImGui::Begin("Calculos do ponto", nullptr, flags)) {
+    ImGui::TextUnformatted("Cálculos no ponto selecionado");
+    ImGui::Separator();
+
+    linhaCalculo("1. Posição P",
+      cena == Cena::Esfera ? "centro + N * raio" : "(x, y, f(x, y))",
+      vet(p, "%.1f"));
+
+    linhaCalculo("2. Normal N",
+      cena == Cena::Esfera ? "(P - centro) / raio, vetor unitário"
+                           : "(-df/dx, -df/dy, 1) normalizado",
+      vet(n, "%.3f"));
+
+    linhaCalculo("3. Vetor até a luz L",
+      "(luz - P) / distância, vetor unitário", vet(L, "%.3f"));
+
+    linhaCalculo("4. Distância d", "|luz - P|", num(d, "%.1f"));
+
+    linhaCalculo("5. Atenuação",
+      "enfraquece a luz com a distância", num(atenuacao, "%.3f"));
+
+    linhaCalculo("6. Lambert N·L",
+      "dot(N, L) = cos do ângulo; negativo vira 0",
+      num(nl, "%.3f") + " -> " + num(lam, "%.3f") + "   (ângulo " + num(angulo, "%.1f") + "°)");
+
+    linhaCalculo("7. Ambiente", "cor * luz * ambiente", vet(ambiente, "%.3f"));
+
+    linhaCalculo("8. Difusa",
+      "cor * intensidade * material * Lambert", vet(difusa, "%.3f"));
+
+    linhaCalculo("9. Vetor meio H (Blinn-Phong)",
+      "(L + V) normalizado; V aponta para a câmera", vet(H, "%.3f"));
+
+    linhaCalculo("10. Especular",
+      "intensidade * material * (N·H)^brilho",
+      num(brilho, "%.3f") + "   (N·H = " + num(nh, "%.3f") + ")");
+
+    ImGui::TextColored(ImVec4(1.0f, 0.73f, 0.23f, 1.0f), "11. Cor final");
+    ImGui::TextDisabled("ambiente + difusa + especular, limitado a 0..1");
+    ImGui::ColorButton("##cor", ImVec4(cor.r, cor.g, cor.b, 1.0f),
+      ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker, ImVec2(18.0f, 18.0f));
+    ImGui::SameLine();
+    ImGui::Text("= %s", vet(cor, "%.3f").c_str());
+  }
+  ImGui::End();
 }
 
 // Infinito indica que o raio não atingiu a superfície.
@@ -1830,10 +1966,13 @@ void desenharPainel() {
     ImGui::TextUnformatted("Visualização");
     ImGui::Checkbox("Plano cartesiano", &mostrarCartesiano);
     ImGui::Checkbox("Feixe de luz", &mostrarRaios);
+    ImGui::Checkbox("Calculos no ponto", &mostrarCalculo);
     ImGui::TextDisabled("Arraste ou digite um valor.");
   }
 
   ImGui::End();
+
+  desenharCalculos();
 }
 
 // ============================================================
@@ -1862,7 +2001,7 @@ int main() {
     desenharPainel();
 
     // Atualiza o ponto selecionado.
-    // moverPonto(engine.dt);
+    moverPonto(engine.dt);
 
     // Desenha a superfície selecionada.
     if (cena == Cena::Esfera) {
@@ -1891,7 +2030,7 @@ int main() {
     }
 
     // Desenha o plano tangente e a normal.
-    // desenharEstudo();
+    desenharEstudo();
 
     desenharFeixe();
     desenharLuz();
