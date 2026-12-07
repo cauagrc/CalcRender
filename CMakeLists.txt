@@ -19,8 +19,30 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(GLEW REQUIRED)
 find_package(glm CONFIG REQUIRED)
 
+include(FetchContent)
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.91.9b
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
+add_library(CalcRenderUI STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl2.cpp
+)
+target_include_directories(CalcRenderUI PUBLIC
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/backends
+)
+target_link_libraries(CalcRenderUI PUBLIC OpenGL::GL glfw)
+
 # Cria o executável
 add_executable(CalcRender main.cpp)
 
 # Associa as bibliotecas ao executável.
-target_link_libraries(CalcRender PRIVATE OpenGL::GL glfw GLEW::GLEW glm::glm)
+target_link_libraries(CalcRender PRIVATE OpenGL::GL glfw GLEW::GLEW glm::glm CalcRenderUI)
